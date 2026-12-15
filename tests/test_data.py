@@ -31,6 +31,12 @@ def test_top95_has_95_hard_puzzles() -> None:
     assert {p.clues for p in TOP95} <= set(range(17, 27))
 
 
+@pytest.mark.parametrize("item", TOP95, ids=lambda p: p.puzzle_id)
+def test_top95_stored_solution_solves_its_puzzle(item: DatasetPuzzle) -> None:
+    assert item.solution is not None
+    assert board_is_solution(item.solution, item.puzzle)
+
+
 @pytest.mark.parametrize("item", TOP95[:5], ids=lambda p: p.puzzle_id)
 def test_first_top95_puzzles_are_unique(item: DatasetPuzzle) -> None:
     """Kiểm tra cả 95 đề mất khoảng 1 phút nên CI chỉ kiểm 5 đề; script dựng dữ liệu kiểm đủ 95."""

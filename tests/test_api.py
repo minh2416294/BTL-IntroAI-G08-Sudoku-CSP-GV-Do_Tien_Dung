@@ -3,10 +3,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
 from app.main import app
-from sudoku_csp.board import board_format
-from sudoku_csp.generator import generator_make_puzzle
+from sudoku_csp.board import board_clue_count, board_format, board_parse
+from sudoku_csp.generator import generator_count_solutions
 from tests.puzzles import WIKI_PUZZLE, WIKI_SOLUTION, puzzle_from_solution
 from tests.test_backtracking import two_solution_puzzle
 
@@ -88,14 +87,22 @@ def test_generate_returns_unique_puzzle_with_requested_clues() -> None:
     )
 
 
-def test_generate_tries_other_seeds_until_requested_clues_are_reached(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(main, "GENERATE_TIME_LIMIT_S", 60.0)
-    assert generator_make_puzzle(24, 1).clues > 24
-    body = client.post("/api/generate", json={"clues": 24, "seed": 1}).json()
-    assert body["clues"] == 24
-    assert board_format(generator_make_puzzle(24, body["seed"]).puzzle) == body["puzzle"]
+@pytest.mark.parametrize("clues", [17, 21, 22, 24, 40])
+def test_generate_reaches_any_clue_count_from_17_with_one_solution(clues: int) -> None:
+    body = client.post("/api/generate", json={"clues": clues, "seed": 1}).json()
+    puzzle = board_parse(body["puzzle"])
+    assert body["clues"] == board_clue_count(puzzle) == clues
+    assert generator_count_solutions(puzzle) == 1
+
+
+def test_generate_same_seed_gives_same_puzzle() -> None:
+    first = client.post("/api/generate", json={"clues": 20, "seed": 5}).json()
+    second = client.post("/api/generate", json={"clues": 20, "seed": 5}).json()
+    assert first["puzzle"] == second["puzzle"]
+
+
+def test_generate_below_17_clues_is_rejected() -> None:
+    assert client.post("/api/generate", json={"clues": 16}).status_code == 422
 
 
 def test_samples_start_with_wikipedia_example() -> None:

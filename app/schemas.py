@@ -66,7 +66,7 @@ class AnalyzeResponse(BaseModel):
 
 
 class GenerateRequest(BaseModel):
-    clues: int = Field(default=32, ge=22, le=70)
+    clues: int = Field(default=32, ge=17, le=70)
     seed: int | None = Field(default=None, ge=0, le=2**31)
 
 

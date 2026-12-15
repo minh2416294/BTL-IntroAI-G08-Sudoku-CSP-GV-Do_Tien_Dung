@@ -156,9 +156,9 @@ async function loadSamples() {
 }
 
 async function generatePuzzle() {
-  const clues = readInteger($("clue-input").value, 22, 70);
+  const clues = readInteger($("clue-input").value, 17, 70);
   if (clues === null) {
-    setStatus("puzzle-status", "Số ô cho sẵn phải là số nguyên từ 22 đến 70.", true);
+    setStatus("puzzle-status", "Số ô cho sẵn phải là số nguyên từ 17 đến 70.", true);
     return;
   }
   setStatus("puzzle-status", "Đang sinh đề...");
@@ -167,11 +167,10 @@ async function generatePuzzle() {
     const data = await postJson("/api/generate", { clues });
     writePuzzle(data.puzzle);
     markCustomPuzzle();
-    let summary = `Đã sinh đề ${data.clues} ô cho sẵn`;
-    if (data.clues !== clues) {
-      summary = `Không tìm được đề đúng ${clues} ô trong thời gian cho phép. Đây là đề gần nhất, có ${data.clues} ô cho sẵn`;
-    }
-    setStatus("puzzle-status", `${summary} (seed ${data.seed}), có đúng một lời giải.`);
+    setStatus(
+      "puzzle-status",
+      `Đã sinh đề ${data.clues} ô cho sẵn (seed ${data.seed}), có đúng một lời giải.`,
+    );
   } catch (error) {
     setStatus("puzzle-status", error.message, true);
   } finally {
@@ -179,9 +178,10 @@ async function generatePuzzle() {
   }
 }
 
+// Trả true khi đề hợp lệ, tức có đúng một lời giải. Chỉ đề hợp lệ mới được chạy thuật toán.
 async function analyzePuzzle() {
   clearInputMarks();
-  setStatus("puzzle-status", "Đang kiểm tra...");
+  setStatus("puzzle-status", "Đang kiểm tra đề...");
   try {
     const data = await postJson("/api/analyze", { puzzle: readPuzzle() });
     if (data.conflicts.length) {
@@ -190,21 +190,24 @@ async function analyzePuzzle() {
         inputCells[b].classList.add("conflict");
       }
       const pairs = data.conflicts.map(([a, b]) => `${cellName(a)}-${cellName(b)}`).join(", ");
-      setStatus("puzzle-status", `Đề sai: các ô cho sẵn trùng số ${pairs}.`, true);
-      return;
+      setStatus("puzzle-status", `Đề không hợp lệ: các ô cho sẵn trùng số ${pairs}.`, true);
+      return false;
     }
-    const verdict = {
-      0: "Đề vô nghiệm (không vi phạm trực tiếp nhưng không có lời giải nào).",
-      1: "Đề hợp lệ: có đúng một lời giải.",
-      2: "Đề có từ hai lời giải trở lên.",
-    }[data.solution_count];
-    setStatus(
-      "puzzle-status",
-      `${data.clues} ô cho sẵn. ${verdict ?? "Chưa kết luận được trong giới hạn thời gian."}`,
-      data.solution_count === 0,
-    );
+    if (data.solution_count === 1) {
+      setStatus("puzzle-status", `${data.clues} ô cho sẵn. Đề hợp lệ: có đúng một lời giải.`);
+      return true;
+    }
+    let verdict = "Chưa kết luận được đề có hợp lệ không trong giới hạn thời gian.";
+    if (data.solution_count === 0) {
+      verdict = "Đề không hợp lệ: vô nghiệm (không có ô trùng số nhưng không có lời giải nào).";
+    } else if (data.solution_count === 2) {
+      verdict = "Đề không hợp lệ: có từ hai lời giải trở lên.";
+    }
+    setStatus("puzzle-status", `${data.clues} ô cho sẵn. ${verdict}`, true);
+    return false;
   } catch (error) {
     setStatus("puzzle-status", error.message, true);
+    return false;
   }
 }
 
@@ -561,8 +564,17 @@ async function runSolvers(getters) {
   const puzzle = readPuzzle();
   const configs = compare ? getters : getters.slice(0, 1);
   $("run-btn").disabled = true;
-  setStatus("run-status", "Đang chạy...");
+  setStatus("run-status", "Đang kiểm tra đề...");
   try {
+    if (!(await analyzePuzzle())) {
+      setStatus(
+        "run-status",
+        "Chưa chạy: đề phải có đúng một lời giải. Hãy sửa đề, chọn đề mẫu hoặc bấm Sinh đề.",
+        true,
+      );
+      return;
+    }
+    setStatus("run-status", "Đang chạy...");
     const responses = await Promise.all(
       configs.map((get) => postJson("/api/solve", { puzzle, ...get(), trace: true })),
     );

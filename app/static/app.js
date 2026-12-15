@@ -56,11 +56,16 @@ function buildInputGrid() {
     const input = document.createElement("input");
     input.className = borderClasses(cell, "input-cell");
     input.inputMode = "numeric";
-    input.maxLength = 1;
     input.setAttribute("aria-label", `Ô ${cellName(cell)}`);
-    input.addEventListener("input", () => {
-      input.value = input.value.replace(/[^1-9]/g, "").slice(-1);
+    input.addEventListener("input", (event) => {
+      // Số vừa gõ thắng số cũ, nên gõ đè được mà không cần xóa trước.
+      const typed = (event.data ?? "").replace(/[^1-9]/g, "");
+      const kept = input.value.replace(/[^1-9]/g, "");
+      input.value = (typed || kept).slice(-1);
       clearInputMarks();
+      markCustomPuzzle();
+      setStatus("puzzle-status", "");
+      resetRuns();
     });
     input.addEventListener("keydown", (event) => moveFocus(event, cell));
     grid.append(input);
@@ -86,10 +91,21 @@ function writePuzzle(text) {
     inputCells[cell].value = value ? String(value) : "";
   });
   clearInputMarks();
+  resetRuns();
 }
 
 function clearInputMarks() {
   for (const input of inputCells) input.classList.remove("conflict");
+}
+
+function markCustomPuzzle() {
+  $("sample-select").value = "";
+}
+
+function readInteger(text, min, max) {
+  const value = Number(text);
+  if (text.trim() === "" || !Number.isInteger(value) || value < min || value > max) return null;
+  return value;
 }
 
 function setStatus(id, text, isError = false) {
@@ -104,12 +120,12 @@ async function postJson(url, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const data = await response.json();
-  if (!response.ok) {
-    const detail = Array.isArray(data.detail)
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data === null) {
+    const detail = Array.isArray(data?.detail)
       ? data.detail.map((item) => item.msg).join("; ")
-      : data.detail;
-    throw new Error(detail ?? `Lỗi ${response.status}`);
+      : data?.detail;
+    throw new Error(detail ?? `Máy chủ gặp lỗi (mã ${response.status}).`);
   }
   return data;
 }
@@ -118,6 +134,11 @@ async function loadSamples() {
   const select = $("sample-select");
   const response = await fetch("/api/samples");
   const samples = await response.json();
+  const custom = document.createElement("option");
+  custom.value = "";
+  custom.textContent = "Đề tự nhập hoặc tự sinh";
+  custom.hidden = true;
+  select.append(custom);
   for (const sample of samples) {
     const option = document.createElement("option");
     option.value = sample.puzzle;
@@ -128,21 +149,33 @@ async function loadSamples() {
     writePuzzle(select.value);
     setStatus("puzzle-status", "");
   });
-  if (samples.length) writePuzzle(samples[0].puzzle);
+  if (samples.length) {
+    select.value = samples[0].puzzle;
+    writePuzzle(samples[0].puzzle);
+  }
 }
 
 async function generatePuzzle() {
-  const clues = Number($("clue-input").value);
+  const clues = readInteger($("clue-input").value, 22, 70);
+  if (clues === null) {
+    setStatus("puzzle-status", "Số ô cho sẵn phải là số nguyên từ 22 đến 70.", true);
+    return;
+  }
   setStatus("puzzle-status", "Đang sinh đề...");
+  $("generate-btn").disabled = true;
   try {
     const data = await postJson("/api/generate", { clues });
     writePuzzle(data.puzzle);
-    setStatus(
-      "puzzle-status",
-      `Đã sinh đề ${data.clues} ô cho sẵn (seed ${data.seed}), có đúng một lời giải.`,
-    );
+    markCustomPuzzle();
+    let summary = `Đã sinh đề ${data.clues} ô cho sẵn`;
+    if (data.clues !== clues) {
+      summary = `Không tìm được đề đúng ${clues} ô trong thời gian cho phép. Đây là đề gần nhất, có ${data.clues} ô cho sẵn`;
+    }
+    setStatus("puzzle-status", `${summary} (seed ${data.seed}), có đúng một lời giải.`);
   } catch (error) {
     setStatus("puzzle-status", error.message, true);
+  } finally {
+    $("generate-btn").disabled = false;
   }
 }
 
@@ -209,20 +242,39 @@ function buildConfig(fieldset, defaults) {
   };
   field("algorithm").addEventListener("change", sync);
   sync();
-  return () => ({
-    algorithm: field("algorithm").value,
-    backtracking: {
-      inference: field("inference").value,
-      var_order: field("var_order").value,
-      value_order: field("value_order").value,
-      backjump: field("backjump").value,
-    },
-    local: {
-      representation: field("representation").value,
-      max_steps: Number(field("max_steps").value) || 20000,
-      seed: field("seed").value === "" ? null : Number(field("seed").value),
-    },
-  });
+  const legend = fieldset.querySelector("legend").textContent;
+  const readLocal = () => {
+    const stepsText = field("max_steps").value;
+    const seedText = field("seed").value;
+    const maxSteps = stepsText.trim() === "" ? 20000 : readInteger(stepsText, 1, 200000);
+    if (maxSteps === null) {
+      throw new Error(`${legend}: số bước tối đa phải là số nguyên từ 1 đến 200000.`);
+    }
+    if (seedText.trim() === "") return { maxSteps, seed: null };
+    const seed = readInteger(seedText, 0, Number.MAX_SAFE_INTEGER);
+    if (seed === null) {
+      throw new Error(`${legend}: seed phải là số nguyên từ 0 trở lên, hoặc để trống.`);
+    }
+    return { maxSteps, seed };
+  };
+  return () => {
+    const algorithm = field("algorithm").value;
+    const local = algorithm === "backtracking" ? { maxSteps: 20000, seed: null } : readLocal();
+    return {
+      algorithm,
+      backtracking: {
+        inference: field("inference").value,
+        var_order: field("var_order").value,
+        value_order: field("value_order").value,
+        backjump: field("backjump").value,
+      },
+      local: {
+        representation: field("representation").value,
+        max_steps: local.maxSteps,
+        seed: local.seed,
+      },
+    };
+  };
 }
 
 // ---------------------------------------------------------------- bảng phát lại
@@ -278,7 +330,7 @@ function loadPanel(panel, response) {
   panel.chart.hidden = response.algorithm === "backtracking";
   panel.notice.hidden = !response.trace_truncated;
   panel.notice.textContent = response.trace_truncated
-    ? `Vết chỉ ghi ${response.events.length - 1} sự kiện đầu; phần thống kê bên trên là kết quả đầy đủ.`
+    ? `Vết chỉ ghi ${response.events.length - 1} sự kiện đầu, nên bàn cờ, bảng số và nhật ký ở đây chỉ tính phần đã ghi. Kết quả đầy đủ là dòng tóm tắt ngay dưới tên thuật toán.`
     : "";
 }
 
@@ -449,13 +501,28 @@ function setIndex(index) {
   playback.index = Math.max(0, Math.min(total, index));
   $("progress-input").max = String(total);
   $("progress-input").value = String(playback.index);
-  $("progress-label").textContent = `Sự kiện ${playback.index} / ${total}`;
+  $("progress-label").textContent = total ? `Sự kiện ${playback.index} / ${total}` : "Chưa chạy";
   for (const panel of activePanels()) renderPanel(panel, playback.index);
 }
 
 function stop() {
   playback.playing = false;
   $("play-btn").textContent = "Phát";
+}
+
+function resetPanel(index) {
+  const article = index === 0 ? $("panel-a") : $("panel-b");
+  panels[index] = createPanel(article);
+  if (index === 1) article.hidden = true;
+}
+
+// Đề đã đổi thì kết quả cũ không còn đúng với đề trên bảng, nên xóa đi.
+function resetRuns() {
+  stop();
+  resetPanel(0);
+  resetPanel(1);
+  setStatus("run-status", "");
+  setIndex(0);
 }
 
 function tick(now) {
@@ -515,10 +582,14 @@ function wireControls(getters) {
   $("analyze-btn").addEventListener("click", analyzePuzzle);
   $("clear-btn").addEventListener("click", () => {
     writePuzzle(".".repeat(81));
+    markCustomPuzzle();
     setStatus("puzzle-status", "");
   });
   $("compare-toggle").addEventListener("change", (event) => {
     $("config-b").hidden = !event.target.checked;
+    stop();
+    resetPanel(1);
+    setIndex(playback.index);
   });
   $("run-btn").addEventListener("click", () => runSolvers(getters));
   $("play-btn").addEventListener("click", togglePlay);
@@ -555,7 +626,8 @@ function main() {
       backjump: "chronological",
     }),
   ];
-  panels.push(createPanel($("panel-a")), createPanel($("panel-b")));
+  resetPanel(0);
+  resetPanel(1);
   wireControls(getters);
   loadSamples().catch((error) => setStatus("puzzle-status", error.message, true));
 }

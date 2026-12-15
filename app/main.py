@@ -11,8 +11,9 @@ from __future__ import annotations
 import random
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from time import perf_counter
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.schemas import (
@@ -26,13 +27,14 @@ from app.schemas import (
 )
 from sudoku_csp.backtracking import BacktrackingOptions, backtracking_label, backtracking_solve
 from sudoku_csp.board import (
+    SudokuError,
     board_clue_count,
     board_find_conflicts,
     board_format,
     board_parse,
 )
 from sudoku_csp.datasets import dataset_load_generated, dataset_load_top95
-from sudoku_csp.generator import generator_make_puzzle
+from sudoku_csp.generator import GeneratedPuzzle, generator_make_puzzle
 from sudoku_csp.local_search import (
     LocalSearchResult,
     min_conflicts_solve,
@@ -42,6 +44,7 @@ from sudoku_csp.local_search import (
 MAX_NODES = 200_000
 MAX_EVENTS = 60_000
 TIME_LIMIT_S = 10.0
+GENERATE_TIME_LIMIT_S = 3.0
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 WIKI_PUZZLE = "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79"
 
@@ -65,6 +68,13 @@ def api_solve(request: SolveRequest) -> SolveResponse:
     puzzle = board_parse(request.puzzle)
     if request.algorithm == "backtracking":
         return _solve_backtracking(request, puzzle)
+    try:
+        return _solve_local(request, puzzle)
+    except SudokuError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+def _solve_local(request: SolveRequest, puzzle: tuple[int, ...]) -> SolveResponse:
     if request.algorithm == "min_conflicts":
         result = min_conflicts_solve(
             puzzle,
@@ -149,13 +159,27 @@ def api_analyze(request: PuzzleRequest) -> AnalyzeResponse:
 @app.post("/api/generate")
 def api_generate(request: GenerateRequest) -> GenerateResponse:
     seed = request.seed if request.seed is not None else random.randrange(2**31)
-    generated = generator_make_puzzle(request.clues, seed)
+    generated = _generate_closest(request.clues, seed)
     return GenerateResponse(
         puzzle=board_format(generated.puzzle),
         solution=board_format(generated.solution),
         clues=generated.clues,
-        seed=seed,
+        seed=generated.seed,
     )
+
+
+def _generate_closest(clues: int, first_seed: int) -> GeneratedPuzzle:
+    """Một lượt xóa ô có thể dừng trên mức xin: xin 22 ô thì khoảng 98% số lần dừng ở 23 ô trở
+    lên. Thử các seed kế tiếp trong `GENERATE_TIME_LIMIT_S` giây và giữ đề có ít ô nhất."""
+    deadline = perf_counter() + GENERATE_TIME_LIMIT_S
+    best = generator_make_puzzle(clues, first_seed)
+    seed = first_seed
+    while best.clues > clues and perf_counter() < deadline:
+        seed += 1
+        candidate = generator_make_puzzle(clues, seed)
+        if candidate.clues < best.clues:
+            best = candidate
+    return best
 
 
 @app.get("/api/samples")

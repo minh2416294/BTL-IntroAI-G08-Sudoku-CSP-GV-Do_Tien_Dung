@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from sudoku_csp.board import BOXES, DIGITS, Grid, board_is_solution
+from sudoku_csp.board import BOXES, DIGITS, Grid, SudokuError, board_is_solution
 from sudoku_csp.local_search import (
     LocalSearchResult,
     Representation,
@@ -74,6 +74,15 @@ def test_exhausted_budget_is_not_found_not_unsolvable(method: str) -> None:
     result = _run(method, WIKI_PUZZLE, max_steps=1)
     assert result.status == "not_found"
     assert result.steps == 1
+
+
+@pytest.mark.parametrize("method", ["mc_cell", "mc_box", "sa"])
+@pytest.mark.parametrize("second_five", [1, 4], ids=["same_box", "same_row_other_box"])
+def test_conflicting_givens_are_rejected_before_search(method: str, second_five: int) -> None:
+    puzzle = [0] * 81
+    puzzle[0] = puzzle[second_five] = 5
+    with pytest.raises(SudokuError, match="trùng số"):
+        _run(method, tuple(puzzle), max_steps=1_000)
 
 
 def test_same_seed_gives_same_run() -> None:

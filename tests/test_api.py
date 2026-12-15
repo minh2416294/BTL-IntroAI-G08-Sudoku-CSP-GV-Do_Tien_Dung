@@ -3,8 +3,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from app import main
 from app.main import app
 from sudoku_csp.board import board_format
+from sudoku_csp.generator import generator_make_puzzle
 from tests.puzzles import WIKI_PUZZLE, WIKI_SOLUTION, puzzle_from_solution
 from tests.test_backtracking import two_solution_puzzle
 
@@ -51,6 +53,14 @@ def test_local_search_endpoints_solve_an_easy_puzzle(algorithm: str) -> None:
     assert body["stats"]["final_cost"] == 0
 
 
+@pytest.mark.parametrize("algorithm", ["min_conflicts", "simulated_annealing"])
+def test_local_search_on_conflicting_givens_is_rejected_with_message(algorithm: str) -> None:
+    payload = {"puzzle": "55" + "." * 79, "algorithm": algorithm}
+    response = client.post("/api/solve", json=payload)
+    assert response.status_code == 422
+    assert "trùng số" in response.json()["detail"]
+
+
 def test_step_budget_above_server_cap_is_rejected() -> None:
     payload = {"puzzle": WIKI, "algorithm": "min_conflicts", "local": {"max_steps": 10**7}}
     assert client.post("/api/solve", json=payload).status_code == 422
@@ -76,6 +86,16 @@ def test_generate_returns_unique_puzzle_with_requested_clues() -> None:
     assert (
         client.post("/api/analyze", json={"puzzle": body["puzzle"]}).json()["solution_count"] == 1
     )
+
+
+def test_generate_tries_other_seeds_until_requested_clues_are_reached(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(main, "GENERATE_TIME_LIMIT_S", 60.0)
+    assert generator_make_puzzle(24, 1).clues > 24
+    body = client.post("/api/generate", json={"clues": 24, "seed": 1}).json()
+    assert body["clues"] == 24
+    assert board_format(generator_make_puzzle(24, body["seed"]).puzzle) == body["puzzle"]
 
 
 def test_samples_start_with_wikipedia_example() -> None:

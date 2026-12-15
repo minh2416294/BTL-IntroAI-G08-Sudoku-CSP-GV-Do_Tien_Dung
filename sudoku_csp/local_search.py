@@ -33,6 +33,7 @@ from sudoku_csp.board import (
     ROW_OF,
     ROWS,
     Grid,
+    SudokuError,
     board_find_conflicts,
 )
 from sudoku_csp.csp import TraceEvent, Tracer
@@ -233,6 +234,16 @@ class _Run:
         )
 
 
+def _local_reject_conflicting_givens(puzzle: Grid) -> None:
+    """Hai ô cho sẵn trùng số thì đề vô nghiệm, và biểu diễn "box" còn không điền đủ được khối.
+    Báo lỗi rõ ràng thay vì chạy hết ngân sách rồi báo `not_found`."""
+    if board_find_conflicts(puzzle):
+        raise SudokuError(
+            "Đề có ô cho sẵn trùng số nên vô nghiệm. "
+            "Tìm kiếm cục bộ chỉ chạy trên đề không có ô cho sẵn trùng số."
+        )
+
+
 def min_conflicts_solve(
     puzzle: Grid,
     representation: Representation = "box",
@@ -251,6 +262,7 @@ def min_conflicts_solve(
     được h tốt nhất thì khởi động lại từ trạng thái ngẫu nhiên, vì leo đồi dễ kẹt ở cực trị địa
     phương.
     """
+    _local_reject_conflicting_givens(puzzle)
     rng = random.Random(seed)
     run = _Run(max_steps, time_limit_s, sample_every, Tracer(max_events) if trace else None)
     state: _CellState | _BoxState = (
@@ -328,6 +340,7 @@ def simulated_annealing_solve(
     thì nâng T trở lại T0 (reheat) để thoát cực trị địa phương. Chỉ nâng nhiệt sau khi đã nguội
     hẳn, vì nâng sớm thì T không bao giờ đủ thấp để hội tụ.
     """
+    _local_reject_conflicting_givens(puzzle)
     rng = random.Random(seed)
     run = _Run(max_steps, time_limit_s, sample_every, Tracer(max_events) if trace else None)
     state = _BoxState(puzzle, rng)

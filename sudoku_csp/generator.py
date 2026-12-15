@@ -11,7 +11,7 @@ import random
 from dataclasses import dataclass
 
 from sudoku_csp.backtracking import BacktrackingOptions, backtracking_solve
-from sudoku_csp.board import CELL_COUNT, Grid, SudokuError
+from sudoku_csp.board import CELL_COUNT, Grid, SudokuError, board_clue_count
 
 EMPTY_GRID: Grid = (0,) * CELL_COUNT
 _COUNT_OPTIONS = BacktrackingOptions(
@@ -64,3 +64,39 @@ def generator_make_puzzle(target_clues: int, seed: int) -> GeneratedPuzzle:
         else:
             grid[cell] = value
     return GeneratedPuzzle(puzzle=tuple(grid), solution=solution, clues=clues, seed=seed)
+
+
+def generator_derive_puzzle(
+    base: Grid, base_solution: Grid, target_clues: int, seed: int
+) -> GeneratedPuzzle:
+    """Dựng đề `target_clues` ô từ một đề `base` có đúng một lời giải và ít ô cho sẵn hơn.
+
+    Một lượt xóa ô ngẫu nhiên hầu như dừng ở 22 đến 27 ô, nên không tạo được đề ít ô hơn thế;
+    đề 17 ô tồn tại nhưng rất hiếm. Hai bước dưới đây đều giữ đúng một lời giải. Bước một là một
+    phép đổi đối xứng của Sudoku (đổi thứ tự các băng hàng, các hàng trong băng, tương tự cho cột,
+    rồi đổi tên chữ số): nó biến mọi lời giải thành lời giải và ngược lại. Bước hai thêm ô cho sẵn
+    lấy từ lời giải: lời giải cũ vẫn đúng, và đề nhiều ràng buộc hơn thì không có thêm lời giải.
+    """
+    base_clues = board_clue_count(base)
+    if not base_clues <= target_clues <= CELL_COUNT:
+        raise SudokuError(f"Cần từ {base_clues} đến {CELL_COUNT} ô, nhận {target_clues}.")
+    rng = random.Random(seed)
+    rows = _generator_shuffle_lines(rng)
+    cols = _generator_shuffle_lines(rng)
+    digits = [0, *rng.sample(range(1, 10), 9)]
+
+    def transform(grid: Grid) -> list[int]:
+        return [digits[grid[rows[r] * 9 + cols[c]]] for r in range(9) for c in range(9)]
+
+    puzzle = transform(base)
+    solution = tuple(transform(base_solution))
+    empty = [cell for cell in range(CELL_COUNT) if not puzzle[cell]]
+    for cell in rng.sample(empty, target_clues - base_clues):
+        puzzle[cell] = solution[cell]
+    return GeneratedPuzzle(puzzle=tuple(puzzle), solution=solution, clues=target_clues, seed=seed)
+
+
+def _generator_shuffle_lines(rng: random.Random) -> list[int]:
+    """Một hoán vị của 9 hàng (hoặc 9 cột) giữ nguyên các khối: đổi thứ tự 3 băng, rồi đổi thứ tự
+    3 hàng trong mỗi băng."""
+    return [band * 3 + line for band in rng.sample(range(3), 3) for line in rng.sample(range(3), 3)]

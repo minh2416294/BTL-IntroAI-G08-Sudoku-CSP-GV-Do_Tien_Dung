@@ -1,6 +1,6 @@
 # Bảng tổng hợp
 
-## Tìm kiếm hệ thống trên top95
+## Tìm kiếm quay lui trên top95
 
 | Cấu hình | % giải được | Trung vị số nút | Trung vị thời gian (ms) | µs/nút |
 |---|---:|---:|---:|---:|

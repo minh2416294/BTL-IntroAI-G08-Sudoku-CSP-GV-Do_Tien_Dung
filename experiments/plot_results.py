@@ -269,7 +269,7 @@ def plot_local_search(
 
 def write_tables(summary: pd.DataFrame, local: pd.DataFrame, path: Path) -> None:
     """Bảng markdown để dán vào báo cáo."""
-    lines = ["# Bảng tổng hợp", "", "## Tìm kiếm hệ thống trên top95", ""]
+    lines = ["# Bảng tổng hợp", "", "## Tìm kiếm quay lui trên top95", ""]
     lines.append("| Cấu hình | % giải được | Trung vị số nút | Trung vị thời gian (ms) | µs/nút |")
     lines.append("|---|---:|---:|---:|---:|")
     top = summary.loc[summary["source"] == "top95"].sort_values(by="median_nodes")

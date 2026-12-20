@@ -49,7 +49,9 @@ def test_budget_is_recorded_for_reproducibility(quick_results: Path) -> None:
 
 def test_figures_and_tables_are_written(quick_results: Path) -> None:
     assert all((quick_results / "figures" / name).stat().st_size > 10_000 for name in FIGURES)
-    assert "| MAC+MRV |" in (quick_results / "tables.md").read_text(encoding="utf-8")
+    tables = (quick_results / "tables.md").read_text(encoding="utf-8")
+    assert "| MAC+MRV |" in tables
+    assert "## Tìm kiếm quay lui trên top95" in tables
 
 
 def test_figure_cells_are_filled_with_data_uri_images() -> None:

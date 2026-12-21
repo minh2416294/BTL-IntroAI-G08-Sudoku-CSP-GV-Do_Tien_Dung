@@ -211,8 +211,8 @@ fieldset label {
   margin-bottom: 10px;
 }
 
-#progress-input {
-  flex: 1 1 300px;
+.progress-input {
+  flex: 1 1 200px;
 }
 
 .panels {

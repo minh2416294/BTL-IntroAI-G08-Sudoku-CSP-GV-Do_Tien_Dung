@@ -63,7 +63,8 @@ Mở http://127.0.0.1:8000. Một lượt dùng thử:
 2. Chọn thuật toán và tùy chọn ở mục 2, bấm "Chạy".
 3. Ở mục 3, dùng "Phát", "Tiến 1", "Lùi 1" và thanh tua để xem từng sự kiện. Lưới nhỏ 3x3 trong mỗi
    ô là các giá trị còn lại trong miền.
-4. Bật "So sánh song song hai cấu hình trên cùng một đề" để chạy cấu hình A và B rồi tua cùng lúc.
+4. Bật "So sánh song song hai cấu hình trên cùng một đề" để chạy cấu hình A và B trên cùng một đề.
+   Mỗi bàn cờ có nút phát và thanh tua riêng, vì hai cấu hình thường có số sự kiện khác nhau.
 
 Server giới hạn mỗi lượt ở 200 000 nút (hoặc bước), 10 giây và 60 000 sự kiện. Thời gian hiện trên
 giao diện được đo khi đang ghi vết nên không dùng để so hiệu năng; số liệu so sánh lấy từ benchmark.

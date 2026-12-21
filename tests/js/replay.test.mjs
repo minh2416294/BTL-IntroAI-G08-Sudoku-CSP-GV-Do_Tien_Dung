@@ -4,8 +4,10 @@ import { test } from "node:test";
 import {
   ALL_CANDIDATES,
   PEERS,
+  advancePlayback,
   buildReplay,
   conflictingCells,
+  createPlayback,
   describeEvent,
   hasCandidate,
   parsePuzzle,
@@ -102,4 +104,27 @@ test("messages name the technique without slide references", () => {
 test("parsePuzzle reads dots and rejects wrong length", () => {
   assert.equal(parsePuzzle(`5${".".repeat(80)}`)[0], 5);
   assert.throws(() => parsePuzzle("123"));
+});
+
+function playingFrom(now) {
+  return Object.assign(createPlayback(), { playing: true, last: now });
+}
+
+test("each playback stops at the end of its own run", () => {
+  const short = playingFrom(0);
+  const long = playingFrom(0);
+  advancePlayback(short, 500, 240, 65);
+  advancePlayback(long, 500, 240, 2882);
+  assert.deepEqual([short.index, short.playing], [65, false]);
+  assert.deepEqual([long.index, long.playing], [120, true]);
+  advancePlayback(long, 1000, 240, 2882);
+  assert.equal(long.index, 240);
+});
+
+test("fractions of an event carry over to the next frame", () => {
+  const playback = playingFrom(0);
+  advancePlayback(playback, 125, 4, 100);
+  assert.equal(playback.index, 0);
+  advancePlayback(playback, 250, 4, 100);
+  assert.equal(playback.index, 1);
 });

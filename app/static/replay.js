@@ -234,3 +234,20 @@ function applyEvent(event, ctx) {
       break;
   }
 }
+
+// Trạng thái phát lại của một bàn cờ. Mỗi bàn cờ có một trạng thái riêng, nên khi so sánh hai cấu
+// hình, mỗi bên dừng ở cuối vết của chính nó.
+export function createPlayback() {
+  return { index: 0, playing: false, last: 0, carry: 0 };
+}
+
+// Tiến theo thời gian thật: cộng dồn phần lẻ của sự kiện qua các khung hình, dừng ở `total`.
+export function advancePlayback(playback, now, eventsPerSecond, total) {
+  playback.carry += ((now - playback.last) / 1000) * eventsPerSecond;
+  playback.last = now;
+  const step = Math.floor(playback.carry);
+  playback.carry -= step;
+  playback.index = Math.min(total, playback.index + step);
+  if (playback.index >= total) playback.playing = false;
+  return playback.index;
+}

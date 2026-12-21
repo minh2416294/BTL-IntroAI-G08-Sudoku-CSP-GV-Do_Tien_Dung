@@ -1,8 +1,10 @@
 import {
   STATUS_TEXT,
+  advancePlayback,
   buildReplay,
   cellName,
   conflictingCells,
+  createPlayback,
   describeEvent,
   hasCandidate,
   parsePuzzle,
@@ -285,6 +287,17 @@ function buildConfig(fieldset, defaults) {
 function createPanel(article) {
   article.innerHTML = `<h3 class="panel-title">Chưa chạy</h3>
     <p class="panel-result"></p>
+    <div class="controls">
+      <button type="button" data-action="first">Về đầu</button>
+      <button type="button" data-action="prev">Lùi 1</button>
+      <button type="button" data-action="play" class="primary">Phát</button>
+      <button type="button" data-action="next">Tiến 1</button>
+      <button type="button" data-action="last">Tới cuối</button>
+    </div>
+    <div class="controls">
+      <input class="progress-input" type="range" min="0" max="0" value="0" aria-label="Thanh tiến độ" />
+      <span class="progress-label muted">Chưa chạy</span>
+    </div>
     <div class="board"></div>
     <table class="stats"><tbody></tbody></table>
     <canvas class="cost-chart" width="440" height="120" hidden></canvas>
@@ -309,19 +322,35 @@ function createPanel(article) {
     board.append(div);
     cells.push({ div, value, candidateSpans });
   }
-  return {
+  const panel = {
     article,
     cells,
     title: article.querySelector(".panel-title"),
     result: article.querySelector(".panel-result"),
+    playButton: article.querySelector('[data-action="play"]'),
+    progress: article.querySelector(".progress-input"),
+    progressLabel: article.querySelector(".progress-label"),
     stats: article.querySelector(".stats tbody"),
     chart: article.querySelector(".cost-chart"),
     log: article.querySelector(".log"),
     notice: article.querySelector(".notice"),
+    playback: createPlayback(),
     replay: null,
     response: null,
     puzzle: null,
   };
+  const onClick = (action, handler) =>
+    article.querySelector(`[data-action="${action}"]`).addEventListener("click", handler);
+  onClick("play", () => togglePlay(panel));
+  onClick("first", () => setIndex(panel, 0));
+  onClick("prev", () => setIndex(panel, panel.playback.index - 1));
+  onClick("next", () => setIndex(panel, panel.playback.index + 1));
+  onClick("last", () => setIndex(panel, panelLength(panel)));
+  panel.progress.addEventListener("input", (event) => {
+    stop(panel);
+    setIndex(panel, Number(event.target.value));
+  });
+  return panel;
 }
 
 function loadPanel(panel, response) {
@@ -483,15 +512,11 @@ function renderChart(panel, index) {
 
 // ---------------------------------------------------------------- điều khiển phát lại
 
+// Mỗi bàn cờ có nút và thanh tiến độ riêng, vì hai cấu hình thường có số sự kiện rất khác nhau.
 const panels = [];
-const playback = { index: 0, playing: false, last: 0, carry: 0 };
 
-function activePanels() {
-  return panels.filter((panel) => panel.replay && !panel.article.hidden);
-}
-
-function maxLength() {
-  return Math.max(0, ...activePanels().map((panel) => panel.replay.length));
+function panelLength(panel) {
+  return panel.replay ? panel.replay.length : 0;
 }
 
 function eventsPerSecond() {
@@ -499,18 +524,24 @@ function eventsPerSecond() {
   return Math.max(1, Math.round(10 ** ((slider / 100) * 3.4)));
 }
 
-function setIndex(index) {
-  const total = maxLength();
-  playback.index = Math.max(0, Math.min(total, index));
-  $("progress-input").max = String(total);
-  $("progress-input").value = String(playback.index);
-  $("progress-label").textContent = total ? `Sự kiện ${playback.index} / ${total}` : "Chưa chạy";
-  for (const panel of activePanels()) renderPanel(panel, playback.index);
+function setIndex(panel, index) {
+  const total = panelLength(panel);
+  panel.playback.index = Math.max(0, Math.min(total, index));
+  panel.progress.max = String(total);
+  panel.progress.value = String(panel.playback.index);
+  panel.progressLabel.textContent = total
+    ? `Sự kiện ${panel.playback.index} / ${total}`
+    : "Chưa chạy";
+  renderPanel(panel, panel.playback.index);
 }
 
-function stop() {
-  playback.playing = false;
-  $("play-btn").textContent = "Phát";
+function stop(panel) {
+  panel.playback.playing = false;
+  panel.playButton.textContent = "Phát";
+}
+
+function stopAll() {
+  for (const panel of panels) stop(panel);
 }
 
 function resetPanel(index) {
@@ -521,45 +552,41 @@ function resetPanel(index) {
 
 // Đề đã đổi thì kết quả cũ không còn đúng với đề trên bảng, nên xóa đi.
 function resetRuns() {
-  stop();
+  stopAll();
   resetPanel(0);
   resetPanel(1);
   setStatus("run-status", "");
-  setIndex(0);
 }
 
-function tick(now) {
-  if (!playback.playing) return;
-  playback.carry += ((now - playback.last) / 1000) * eventsPerSecond();
-  playback.last = now;
-  const step = Math.floor(playback.carry);
-  if (step > 0) {
-    playback.carry -= step;
-    setIndex(playback.index + step);
-  }
-  if (playback.index >= maxLength()) {
-    stop();
+function tick(panel, now) {
+  if (!panel.playback.playing) return;
+  const before = panel.playback.index;
+  advancePlayback(panel.playback, now, eventsPerSecond(), panelLength(panel));
+  if (panel.playback.index !== before) setIndex(panel, panel.playback.index);
+  if (!panel.playback.playing) {
+    stop(panel);
     return;
   }
-  requestAnimationFrame(tick);
+  requestAnimationFrame((time) => tick(panel, time));
 }
 
-function togglePlay() {
-  if (playback.playing) {
-    stop();
+function togglePlay(panel) {
+  if (panel.playback.playing) {
+    stop(panel);
     return;
   }
-  if (!maxLength()) return;
-  if (playback.index >= maxLength()) setIndex(0);
-  playback.playing = true;
-  playback.last = performance.now();
-  playback.carry = 0;
-  $("play-btn").textContent = "Dừng";
-  requestAnimationFrame(tick);
+  const total = panelLength(panel);
+  if (!total) return;
+  if (panel.playback.index >= total) setIndex(panel, 0);
+  panel.playback.playing = true;
+  panel.playback.last = performance.now();
+  panel.playback.carry = 0;
+  panel.playButton.textContent = "Dừng";
+  requestAnimationFrame((time) => tick(panel, time));
 }
 
 async function runSolvers(getters) {
-  stop();
+  stopAll();
   const compare = $("compare-toggle").checked;
   const puzzle = readPuzzle();
   const configs = compare ? getters : getters.slice(0, 1);
@@ -578,10 +605,12 @@ async function runSolvers(getters) {
     const responses = await Promise.all(
       configs.map((get) => postJson("/api/solve", { puzzle, ...get(), trace: true })),
     );
-    responses.forEach((response, k) => loadPanel(panels[k], response));
+    responses.forEach((response, k) => {
+      loadPanel(panels[k], response);
+      setIndex(panels[k], 0);
+    });
     panels[1].article.hidden = !compare;
     setStatus("run-status", "Xong. Bấm Phát để xem từng bước, hoặc kéo thanh tiến độ.");
-    setIndex(0);
   } catch (error) {
     setStatus("run-status", error.message, true);
   } finally {
@@ -599,20 +628,10 @@ function wireControls(getters) {
   });
   $("compare-toggle").addEventListener("change", (event) => {
     $("config-b").hidden = !event.target.checked;
-    stop();
+    stop(panels[1]);
     resetPanel(1);
-    setIndex(playback.index);
   });
   $("run-btn").addEventListener("click", () => runSolvers(getters));
-  $("play-btn").addEventListener("click", togglePlay);
-  $("first-btn").addEventListener("click", () => setIndex(0));
-  $("prev-btn").addEventListener("click", () => setIndex(playback.index - 1));
-  $("next-btn").addEventListener("click", () => setIndex(playback.index + 1));
-  $("last-btn").addEventListener("click", () => setIndex(maxLength()));
-  $("progress-input").addEventListener("input", (event) => {
-    stop();
-    setIndex(Number(event.target.value));
-  });
   const updateSpeed = () => {
     $("speed-label").textContent = `${eventsPerSecond()} sự kiện/giây`;
   };

@@ -339,14 +339,6 @@ fieldset label {
   font-variant-numeric: tabular-nums;
 }
 
-.cost-chart {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  width: 100%;
-  max-width: 440px;
-  display: block;
-}
-
 .log {
   font-size: 0.85rem;
   list-style: none;

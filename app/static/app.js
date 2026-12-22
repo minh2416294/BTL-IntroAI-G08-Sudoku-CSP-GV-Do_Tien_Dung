@@ -300,7 +300,6 @@ function createPanel(article) {
     </div>
     <div class="board"></div>
     <table class="stats"><tbody></tbody></table>
-    <canvas class="cost-chart" width="440" height="120" hidden></canvas>
     <ol class="log"></ol>
     <p class="notice" hidden></p>`;
   const board = article.querySelector(".board");
@@ -331,7 +330,6 @@ function createPanel(article) {
     progress: article.querySelector(".progress-input"),
     progressLabel: article.querySelector(".progress-label"),
     stats: article.querySelector(".stats tbody"),
-    chart: article.querySelector(".cost-chart"),
     log: article.querySelector(".log"),
     notice: article.querySelector(".notice"),
     playback: createPlayback(),
@@ -359,7 +357,6 @@ function loadPanel(panel, response) {
   panel.replay = buildReplay(panel.puzzle, response.events);
   panel.title.textContent = response.label;
   panel.result.textContent = resultText(response);
-  panel.chart.hidden = response.algorithm === "backtracking";
   panel.notice.hidden = !response.trace_truncated;
   panel.notice.textContent = response.trace_truncated
     ? `Vết chỉ ghi ${response.events.length - 1} sự kiện đầu, nên bàn cờ, bảng số và nhật ký ở đây chỉ tính phần đã ghi. Kết quả đầy đủ là dòng tóm tắt ngay dưới tên thuật toán.`
@@ -435,26 +432,13 @@ function renderPanel(panel, index) {
   });
   renderStats(panel, state.index);
   renderLog(panel, state.index);
-  if (isLocal) renderChart(panel, state.index);
 }
 
 function renderStats(panel, index) {
-  const s = panel.replay.statsAt(index);
-  const isLocal = panel.response.algorithm !== "backtracking";
-  const rows = isLocal
-    ? [
-        ["Sự kiện", `${index} / ${panel.replay.length}`],
-        ["h (số vi phạm) hiện tại", s.cost ?? "-"],
-        ["Nhiệt độ T", s.temperature === null ? "-" : s.temperature.toFixed(3)],
-        ["Khởi động lại / nâng nhiệt", s.restarts],
-      ]
-    : [
-        ["Sự kiện", `${index} / ${panel.replay.length}`],
-        ["Số nút (phép gán)", s.nodes],
-        ["Số lần quay lui", s.backtracks],
-        ["Giá trị bị FC/AC-3 cắt", s.prunes],
-        ["Số lần CBJ nhảy qua", s.backjumps],
-      ];
+  const rows = [["Sự kiện", `${index} / ${panel.replay.length}`]];
+  if (panel.response.algorithm === "backtracking") {
+    rows.push(["Số lần quay lui", panel.replay.statsAt(index).backtracks]);
+  }
   panel.stats.replaceChildren(
     ...rows.map(([label, value]) => {
       const tr = document.createElement("tr");
@@ -478,36 +462,6 @@ function renderLog(panel, index) {
     items.push(li);
   }
   panel.log.replaceChildren(...items);
-}
-
-function renderChart(panel, index) {
-  const canvas = panel.chart;
-  const ctx = canvas.getContext("2d");
-  const costs = panel.replay.series.cost;
-  const { width, height } = canvas;
-  ctx.clearRect(0, 0, width, height);
-  if (!costs.length) return;
-  const maxCost = Math.max(1, ...costs.filter((c) => c !== null));
-  const x = (i) => (i / Math.max(1, costs.length - 1)) * (width - 10) + 5;
-  const y = (c) => height - 14 - (c / maxCost) * (height - 24);
-  ctx.strokeStyle = "#2563eb";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  const stride = Math.max(1, Math.floor(costs.length / width));
-  for (let i = 0; i < costs.length; i += stride) {
-    if (costs[i] === null) continue;
-    if (i === 0) ctx.moveTo(x(i), y(costs[i]));
-    else ctx.lineTo(x(i), y(costs[i]));
-  }
-  ctx.stroke();
-  ctx.strokeStyle = "#dc2626";
-  ctx.beginPath();
-  ctx.moveTo(x(Math.max(0, index - 1)), 0);
-  ctx.lineTo(x(Math.max(0, index - 1)), height);
-  ctx.stroke();
-  ctx.fillStyle = "#616e7c";
-  ctx.font = "11px sans-serif";
-  ctx.fillText(`h theo từng sự kiện (max ${maxCost})`, 8, height - 2);
 }
 
 // ---------------------------------------------------------------- điều khiển phát lại

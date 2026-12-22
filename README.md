@@ -27,7 +27,7 @@ và đo đạc, so sánh các kỹ thuật trên bộ đề có kiểm soát.
   hai cách biểu diễn trạng thái; Simulated Annealing; đếm lời giải và sinh đề có nghiệm duy nhất.
 - **Giao diện web `app/`**: nhập hoặc sinh đề, kiểm tra số lời giải, chạy một thuật toán rồi phát lại
   từng bước (gán, cắt miền, miền rỗng, quay lui, nhảy CBJ, đổi chỗ, nâng nhiệt) với miền giá trị của
-  từng ô, bảng chỉ số, nhật ký giải thích từng bước và biểu đồ chi phí. Có chế độ so sánh song song hai cấu hình.
+  từng ô, bảng chỉ số và nhật ký giải thích từng bước. Có chế độ so sánh song song hai cấu hình.
 - **Thí nghiệm `experiments/`**: sinh bộ đề, chạy benchmark (tắt ghi vết), vẽ hình và bảng vào
   `results/`, nhúng hình vào báo cáo.
 
